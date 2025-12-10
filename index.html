@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Snipe that HOE</title>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      height: 100vh;
+      background: radial-gradient(circle at center, #ffd6e8 0%, #ffb7d5 60%);
+      overflow: hidden;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: #6b1f42;
+      cursor: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .game-container {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    /* WRAPPER AROUND TARGET IMAGE */
+    .target-wrapper {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+    }
+
+    /* RESPONSIVE IMAGE TARGET */
+    .target {
+      display: block;
+      width: clamp(120px, 30vw, 340px);
+      height: auto;              /* keep image aspect ratio */
+      object-fit: contain;
+      transition: transform 0.1s ease;
+      user-select: none;
+      -webkit-user-drag: none;
+      filter: drop-shadow(0 0 25px rgba(255, 120, 180, 0.7));
+    }
+
+    .target.hit {
+      animation: hitPulse 0.25s ease;
+    }
+
+    @keyframes hitPulse {
+      0%   { transform: scale(1); }
+      50%  { transform: scale(1.12); }
+      100% { transform: scale(1); }
+    }
+
+    .target.miss {
+      animation: missShake 0.2s ease;
+    }
+
+    @keyframes missShake {
+      0%   { transform: translateX(0); }
+      25%  { transform: translateX(-6px); }
+      50%  { transform: translateX(6px); }
+      75%  { transform: translateX(-3px); }
+      100% { transform: translateX(0); }
+    }
+
+    /* RED CROSS OVERLAY AFTER "KILL" */
+    .kill-cross {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.25s ease;
+    }
+
+    .kill-cross::before,
+    .kill-cross::after {
+      content: "";
+      position: absolute;
+      top: 10%;
+      left: 50%;
+      width: 5px;
+      height: 80%;
+      background: rgba(255, 0, 0, 0.9);
+      border-radius: 999px;
+      transform-origin: center;
+    }
+
+    .kill-cross::before {
+      transform: translateX(-50%) rotate(45deg);
+    }
+
+    .kill-cross::after {
+      transform: translateX(-50%) rotate(-45deg);
+    }
+
+    .kill-cross.visible {
+      opacity: 1;
+    }
+
+    /* SNIPER SCOPE */
+    .scope {
+      position: fixed;
+      width: 110px;
+      height: 110px;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 105, 180, 0.9);
+      pointer-events: none;
+      transform: translate(-50%, -50%);
+      box-shadow: 0 0 18px rgba(255, 105, 180, 0.6);
+    }
+
+    .scope::before,
+    .scope::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      background: rgba(255, 105, 180, 0.7);
+      transform: translate(-50%, -50%);
+    }
+
+    .scope::before {
+      width: 2px;
+      height: 100%;
+    }
+
+    .scope::after {
+      width: 100%;
+      height: 2px;
+    }
+
+    .scope-dot {
+      position: absolute;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: rgba(255, 105, 180, 1);
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+    }
+
+    /* HUD */
+    .hud {
+      position: fixed;
+      left: 20px;
+      top: 20px;
+      max-width: 260px;
+      font-size: 14px;
+      line-height: 1.4;
+    }
+
+    .hud-title {
+      font-size: 18px;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    .hud-subtitle {
+      font-size: 12px;
+      opacity: 0.7;
+      margin-bottom: 12px;
+    }
+
+    /* PROGRESS BAR */
+    .progress-bar {
+      position: fixed;
+      left: 50%;
+      bottom: 30px;
+      transform: translateX(-50%);
+      width: 60vw;
+      max-width: 500px;
+      height: 18px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.35);
+      overflow: hidden;
+      border: 1px solid rgba(255, 105, 180, 0.4);
+      backdrop-filter: blur(6px);
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #ff6fb1, #ffc1dc);
+      transition: width 0.2s ease;
+    }
+
+    .progress-text {
+      position: fixed;
+      bottom: 56px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 13px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      opacity: 0.9;
+    }
+
+    .status {
+      position: fixed;
+      right: 20px;
+      top: 20px;
+      font-size: 13px;
+      opacity: 0.8;
+    }
+
+    .status span {
+      font-weight: 700;
+    }
+
+    @media (max-width: 600px) {
+      .scope {
+        width: 90px;
+        height: 90px;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="game-container">
+
+    <!-- Target wrapper with image + kill cross overlay -->
+    <div class="target-wrapper" id="target-wrapper">
+      <!-- Make sure IMG_1968.jpg is in the same folder as this HTML file -->
+      <img src="IMG_1968.jpg" class="target" id="target" alt="Target" />
+      <div class="kill-cross" id="kill-cross"></div>
+    </div>
+
+    <div class="scope" id="scope">
+      <div class="scope-dot"></div>
+    </div>
+
+    <div class="hud">
+      <div class="hud-title">SNIPE THIS NERDDD</div>
+      <div>
+        QUICK POOP WE GOTTA KILL THIS NERD FREAK LOSER POOP FACE ASAPPPP, Zakria has been such a noob darling and we need to get rid of this evil version NOWW.
+      </div>
+      <br>
+
+      <div>WE GOTTA GET TO 500 DARLING AND THEN HES DEADDD.</div>
+    </div>
+
+    <div class="status">
+      Shots: <span id="shots">0</span> · Hits: <span id="hits">0</span>
+    </div>
+
+    <div class="progress-text" id="progress-text">
+      Scope charge: 0 / 500
+    </div>
+
+    <div class="progress-bar">
+      <div class="progress-fill" id="progress-fill"></div>
+    </div>
+  </div>
+
+  <script>
+    const scope = document.getElementById("scope");
+    const target = document.getElementById("target");
+    const progressFill = document.getElementById("progress-fill");
+    const progressText = document.getElementById("progress-text");
+    const shotsSpan = document.getElementById("shots");
+    const hitsSpan = document.getElementById("hits");
+    const killCross = document.getElementById("kill-cross");
+
+    let progress = 0;
+    let shots = 0;
+    let hits = 0;
+    let hasWon = false;
+
+    const maxProgress = 500;
+    const progressPerHit = 50; // 10 hits = 500
+
+    document.addEventListener("mousemove", (e) => {
+      scope.style.left = e.clientX + "px";
+      scope.style.top = e.clientY + "px";
+    });
+
+    document.addEventListener("click", (e) => {
+      // Don't keep shooting after win
+      if (hasWon) return;
+
+      shots++;
+      shotsSpan.textContent = shots;
+
+      const rect = target.getBoundingClientRect();
+      const targetX = rect.left + rect.width / 2;
+      const targetY = rect.top + rect.height / 2;
+
+      const dx = e.clientX - targetX;
+      const dy = e.clientY - targetY;
+      const distance = Math.sqrt(dx * dx + dy * dy);
+      const radius = rect.width / 2;
+
+      if (distance <= radius) {
+        handleHit();
+      } else {
+        handleMiss();
+      }
+    });
+
+    function handleHit() {
+      hits++;
+      hitsSpan.textContent = hits;
+
+      target.classList.remove("hit");
+      void target.offsetWidth; // restart animation
+      target.classList.add("hit");
+
+      progress = Math.min(maxProgress, progress + progressPerHit);
+      updateProgress();
+
+      if (!hasWon && progress >= maxProgress) {
+        hasWon = true;
+        showKillAndRedirect();
+      }
+    }
+
+    function handleMiss() {
+      target.classList.remove("miss");
+      void target.offsetWidth;
+      target.classList.add("miss");
+    }
+
+    function updateProgress() {
+      const percentage = (progress / maxProgress) * 100;
+      progressFill.style.width = percentage + "%";
+      progressText.textContent = "Scope charge: " + progress + " / " + maxProgress;
+    }
+
+    function showKillAndRedirect() {
+      // Show red cross on your face
+      killCross.classList.add("visible");
+      progressText.textContent = "Target eliminated 💀";
+
+      // Wait 1 second so she can see it, then open the link
+      setTimeout(() => {
+        // CHANGE THIS TO YOUR REAL SURPRISE LINK
+        window.location.href = "https://anotepad.com/notes/ch66kigm";
+      }, 1000);
+    }
+  </script>
+</body>
+</html>
